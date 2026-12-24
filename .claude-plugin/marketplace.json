@@ -1,0 +1,9 @@
+{
+  "name": "digitemb",
+  "owner": { "name": "DigitEMB", "url": "https://digitemb.com" },
+  "description": "Free tools from DigitEMB for embroidery, patches, stickers and artwork.",
+  "plugins": [
+    { "name": "digitemb-free-tools", "source": "./plugins/digitemb-free-tools",
+      "description": "Convert DST, PES, JEF and EXP stitch files, convert and resize pictures, trace PNG to SVG, and use DigitEMB's free calculators." }
+  ]
+}
