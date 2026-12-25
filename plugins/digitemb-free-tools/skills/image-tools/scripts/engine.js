@@ -186,32 +186,32 @@ function TracerEngine() {
 
   /* ---------------------------------------------------------------- one colour for every pixel */
   function labelPixels(px, w, h, flat, C, plain) {
-    var n = w * h, lb = new Uint8Array(n), nc = C.length, tmp = [0, 0, 0], i, k, c;
-    var LR = new Float64Array(nc * 3), memo = new Int32Array(65536).fill(-1), memoL = new Uint8Array(65536);
-    for (c = 0; c < nc; c++) for (k = 0; k < 3; k++) LR[c * 3 + k] = C[c].m[k];
+    var n = w * h, lb = new Uint8Array(n), colorCount = C.length, tmp = [0, 0, 0], i, k, c;
+    var LR = new Float64Array(colorCount * 3), memo = new Int32Array(65536).fill(-1), memoL = new Uint8Array(65536);
+    for (c = 0; c < colorCount; c++) for (k = 0; k < 3; k++) LR[c * 3 + k] = C[c].m[k];
     function nearest(r, g, b) {
-      var key = r << 16 | g << 8 | b, slot = (key ^ (key >>> 7)) & 65535;
-      if (memo[slot] === key) return memoL[slot];
+      var slotKey = r << 16 | g << 8 | b, slot = (slotKey ^ (slotKey >>> 7)) & 65535;
+      if (memo[slot] === slotKey) return memoL[slot];
       lab(r, g, b, tmp, 0);
       var bd = Infinity, bc = 0;
-      for (var q = 0; q < nc; q++) {
+      for (var q = 0; q < colorCount; q++) {
         var d0 = tmp[0] - LR[q * 3], d1 = tmp[1] - LR[q * 3 + 1], d2 = tmp[2] - LR[q * 3 + 2], dd = d0 * d0 + d1 * d1 + d2 * d2;
         if (dd < bd) { bd = dd; bc = q; }
       }
-      memo[slot] = key; memoL[slot] = bc;
+      memo[slot] = slotKey; memoL[slot] = bc;
       return bc;
     }
     /* first the flat areas; they also say which exact colour each group really has (the commonest one, else the average) */
     var counts = [], sums = [], step = Math.max(1, Math.floor(n / 400000));
-    for (c = 0; c < nc; c++) { counts.push(new Map()); sums.push([0, 0, 0, 0]); }
+    for (c = 0; c < colorCount; c++) { counts.push(new Map()); sums.push([0, 0, 0, 0]); }
     for (i = 0; i < n; i++) {
       k = i * 4;
       if (px[k + 3] < 128) { lb[i] = NONE; continue; }
       if (!flat[i]) continue;
       c = lb[i] = nearest(px[k], px[k + 1], px[k + 2]);
       if (i % step === 0) {
-        var key = px[k] << 16 | px[k + 1] << 8 | px[k + 2], mp = counts[c];
-        mp.set(key, (mp.get(key) || 0) + 1);
+        var slotKey = px[k] << 16 | px[k + 1] << 8 | px[k + 2], mp = counts[c];
+        mp.set(slotKey, (mp.get(slotKey) || 0) + 1);
         sums[c][0]++; sums[c][1] += px[k]; sums[c][2] += px[k + 1]; sums[c][3] += px[k + 2];
       }
     }
@@ -255,7 +255,7 @@ function TracerEngine() {
     }
     function between(k4, la, lc, A, B) {                    // which colour lies on top here, given what is on both sides -> label; its cost in "cost"
       var bm = la; cost = Infinity;
-      for (var q = 0; q < nc; q++) {
+      for (var q = 0; q < colorCount; q++) {
         if (q === la || q === lc) continue;
         for (var s2 = 0; s2 < (la === lc ? 1 : 2); s2++) {
           var e2 = err(k4, rgb[q], s2 ? B : A), c2 = e2 + 14 * (1 - errT);
@@ -352,7 +352,7 @@ function TracerEngine() {
   }
   function despeckle(lb, w, h, minArea, changed) {
     var n = w * h, removed = 0, R;
-    for (var pass = 0; pass < 6; pass++) {
+    for (var sweep = 0; sweep < 6; sweep++) {
       R = regions(lb, w, h);
       if (minArea <= 1) break;
       var small = [];
@@ -869,15 +869,15 @@ function TracerEngine() {
     var p = Math.pow(10, dec), cx = 0, cy = 0, out = [], nodes = 0, loops = 0, lastCmd = "";
     function q(v) { return Math.round(v * k * p); }
     function qy(v) { return Math.round(v * ky * p); }
-    function num(v) { var s = String(Math.round(v) / p); return s.replace(/^(-?)0\./, "$1."); }
+    function num(v) { var s = String(Math.round(v) / p); return s.replace(/^(-?)0\./, function (_, sign) { return sign + "."; }); }
     function join(list) { var s = ""; list.forEach(function (v, i) { var t = num(v); s += i && t.charAt(0) !== "-" ? " " + t : t; }); return s; }
     return {
-      add: function (sh) {
-        var x = q(sh.x), y = qy(sh.y);
+      add: function (shp) {
+        var x = q(shp.x), y = qy(shp.y);
         out.push("M" + join([x, y])); cx = x; cy = y; loops++; lastCmd = "M";
         var sx = x, sy = y;
-        sh.segs.forEach(function (g, i) {
-          var n = g.length, ex = q(g[n - 2]), ey = qy(g[n - 1]), end = i === sh.segs.length - 1;
+        shp.segs.forEach(function (g, i) {
+          var n = g.length, ex = q(g[n - 2]), ey = qy(g[n - 1]), end = i === shp.segs.length - 1;
           if (end) { ex = sx; ey = sy; }
           nodes++;
           if (n === 2) {
@@ -1031,8 +1031,8 @@ function TracerEngine() {
     tell(0.02, "Reading the colors");
     if (!pic.flat) pic.flat = flatMap(px, w, h, 12);
     if (!pic.pal[want]) pic.pal[want] = makePalette(px, w, h, pic.flat, want);
-    var pal = pic.pal[want], nc = pal.colors.length;
-    if (!nc) { tell(1, "Done"); return { w: sizeOut(opt).W, h: sizeOut(opt).H, layers: [], palette: [], speck: 0, stats: stats(pal, { removed: 0 }, false, 0) }; }
+    var pal = pic.pal[want], colorCount = pal.colors.length;
+    if (!colorCount) { tell(1, "Done"); return { w: sizeOut(opt).W, h: sizeOut(opt).H, layers: [], palette: [], speck: 0, stats: stats(pal, { removed: 0 }, false, 0) }; }
     tell(0.15, "Sorting the pixels");
     if (!pic.lab[want]) pic.lab[want] = labelPixels(px, w, h, pic.flat, pal.colors, pal.bins <= 64);
     var L = pic.lab[want], lb = L.labels.slice(), rgb = L.rgb, changed = new Uint8Array(n);
@@ -1045,21 +1045,21 @@ function TracerEngine() {
       for (i = 0; i < h; i++) { mark(i * w); mark(i * w + w - 1); }
       while (todo.length) { var tp = todo.pop(), tx = tp % w; if (tx > 0) mark(tp - 1); if (tx < w - 1) mark(tp + 1); if (tp >= w) mark(tp - w); if (tp < n - w) mark(tp + w); }
     }
-    function mark(p) { var l = lb[p]; if (l < nc && white[l]) { lb[p] = GONE; todo.push(p); } }
+    function mark(p) { var l = lb[p]; if (l < colorCount && white[l]) { lb[p] = GONE; todo.push(p); } }
     var goneRgb = [255, 255, 255];
     if (opt.removeWhite) { var wi = -1; white.forEach(function (q, j) { if (q && wi < 0) wi = j; }); if (wi >= 0) goneRgb = rgb[wi]; }
 
     /* order from the back to the front: the colour round the edge of the picture first, then the largest area; small things lie on top */
     R = regions(lb, w, h);
-    var size = new Float64Array(nc), rim = new Float64Array(nc), off = new Uint8Array(256), hardN = 0, edgeN = 0;
+    var size = new Float64Array(colorCount), rim = new Float64Array(colorCount), off = new Uint8Array(256), hardN = 0, edgeN = 0;
     (opt.off || []).forEach(function (j) { off[j] = 1; });
     for (i = 0; i < n; i++) {
       c = lb[i];
       var x = i % w;
-      if (c < nc) { size[c]++; if (x === 0 || x === w - 1 || i < w || i >= n - w) rim[c]++; }
+      if (c < colorCount) { size[c]++; if (x === 0 || x === w - 1 || i < w || i >= n - w) rim[c]++; }
     }
     var order = [], rimAll = 2 * (w + h) - 4;
-    for (c = 0; c < nc; c++) if (size[c] && !off[c]) order.push(c);
+    for (c = 0; c < colorCount; c++) if (size[c] && !off[c]) order.push(c);
     function depth(q) { return size[q] + (rim[q] > rimAll * 0.5 ? 1e9 : 0); }
     order.sort(function (a, b) { return depth(b) - depth(a) || a - b; });
     var rank = new Int32Array(256).fill(-1);
@@ -1109,15 +1109,15 @@ function TracerEngine() {
       var a = R.id[p], px1 = p % w;
       [px1 < w - 1 ? p + 1 : -1, p < n - w ? p + w : -1].forEach(function (q) {
         if (q < 0 || R.id[q] === a) return;
-        var b = R.id[q], key = a < b ? a * 67108864 + b : b * 67108864 + a;
-        links.set(key, 1);
+        var b = R.id[q], slotKey = a < b ? a * 67108864 + b : b * 67108864 + a;
+        links.set(slotKey, 1);
       });
     });
     var pairs = [];
-    links.forEach(function (_, key) { var a = Math.floor(key / 67108864); pairs.push([a, key - a * 67108864]); });
+    links.forEach(function (_, slotKey) { var a = Math.floor(slotKey / 67108864); pairs.push([a, slotKey - a * 67108864]); });
     var byLabel = [];
-    for (c = 0; c < nc; c++) byLabel.push([]);
-    for (c = 0; c < R.count; c++) if (rl[c] < nc) byLabel[rl[c]].push(c);
+    for (c = 0; c < colorCount; c++) byLabel.push([]);
+    for (c = 0; c < R.count; c++) if (rl[c] < colorCount) byLabel[rl[c]].push(c);
 
     var rough = L.blur >= 2.9 && pic.soft < 2.3, o = knobs(opt, isHard, rough), out = sizeOut(opt), W = w + 2, H = h + 2, F = new Float32Array(W * H), state = new Uint8Array(n), fresh = new Uint16Array(n), queue = new Int32Array(n), layers = [], loops = 0;
     for (var li2 = 0; li2 < order.length; li2++) {
@@ -1128,7 +1128,7 @@ function TracerEngine() {
       var col = order[me], parent = new Int32Array(R.count), whole = new Uint8Array(R.count), touched = [], q;
       for (q = 0; q < R.count; q++) parent[q] = q;
       function find(v) { while (parent[v] !== v) { parent[v] = parent[parent[v]]; v = parent[v]; } return v; }
-      function above(l) { return l < nc && rank[l] > me; }
+      function above(l) { return l < colorCount && rank[l] > me; }
       pairs.forEach(function (p) { if (above(rl[p[0]]) && above(rl[p[1]])) { var a = find(p[0]), b = find(p[1]); if (a !== b) parent[a < b ? b : a] = a < b ? a : b; } });
       var bad = new Uint8Array(R.count), mine = new Uint8Array(R.count);     // a group above me: does it touch me, and does it touch anything else?
       pairs.forEach(function (p) {
@@ -1228,22 +1228,22 @@ function TracerEngine() {
     }
     layers = layers.filter(function (l) { return l.d; });
     var palette = [];
-    for (c = 0; c < nc; c++) if (size[c]) palette.push({ index: c, rgb: rgb[c], hex: hex(rgb[c]), share: size[c] / n, off: !!off[c] });
+    for (c = 0; c < colorCount; c++) if (size[c]) palette.push({ index: c, rgb: rgb[c], hex: hex(rgb[c]), share: size[c] / n, off: !!off[c] });
     palette.sort(function (a, b) { return b.share - a.share || a.index - b.index; });
     var st = stats(pal, ds, isHard, loops);
     st.blur = L.blur; st.soft = pic.soft; st.rough = rough;
-    st.miss = misfit(px, lb, rgb, n, nc);
+    st.miss = misfit(px, lb, rgb, n, colorCount);
     var tiny = 0;
-    for (c = 0; c < R.count; c++) if (rl[c] < nc && R.first[c + 1] - R.first[c] < Math.max(40, n / 25000)) tiny++;
+    for (c = 0; c < R.count; c++) if (rl[c] < colorCount && R.first[c + 1] - R.first[c] < Math.max(40, n / 25000)) tiny++;
     st.tiny = tiny;
     tell(1, "Done");
     return { w: out.W, h: out.H, layers: layers, palette: palette, speck: area, stats: st };
   }
-  function misfit(px, lb, rgb, n, nc) {                     // how far the flat colours are from the real pixels, on average (0 to 255)
+  function misfit(px, lb, rgb, n, colorCount) {                     // how far the flat colours are from the real pixels, on average (0 to 255)
     var s = 0, m = 0, step = Math.max(1, Math.floor(n / 200000));
     for (var i = 0; i < n; i += step) {
       var c = lb[i];
-      if (c >= nc || px[i * 4 + 3] < 250) continue;
+      if (c >= colorCount || px[i * 4 + 3] < 250) continue;
       s += Math.hypot(px[i * 4] - rgb[c][0], px[i * 4 + 1] - rgb[c][1], px[i * 4 + 2] - rgb[c][2]); m++;
     }
     return m ? s / m : 0;

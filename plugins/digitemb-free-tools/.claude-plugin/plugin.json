@@ -1,6 +1,6 @@
 {
   "name": "digitemb-free-tools",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Convert DST, PES, JEF and EXP stitch files, convert and resize pictures, trace PNG to SVG, and use DigitEMB's free calculators.",
   "author": { "name": "DigitEMB", "url": "https://digitemb.com" },
   "homepage": "https://digitemb.com/tools",
